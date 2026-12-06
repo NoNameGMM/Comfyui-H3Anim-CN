@@ -229,12 +229,16 @@ app.registerExtension({
             }
         };
 
-        // ComfyUI 会把 DOM 组件宽度设为「节点宽度 − 20」。部分前端版本在挂载时会把
-        // 组件宽度固定在节点创建时的初始尺寸（约 265），之后不再跟随 setSize，
-        // 面板就会停在约 245px 宽。这里在创建/载入后多推几次尺寸并强制重绘。
+        // ComfyUI 会把 DOM 组件宽度设为「节点宽度 − 20」。部分前端只在组件挂载时
+        // 读取一次节点宽度，之后节点 setSize 不会带动面板，面板就会停在创建时的
+        // 初始宽度（约 246 − 20 = 226），出现「节点很宽、面板很窄」的挤压。
+        // 这里在创建/载入后持续收敛几秒，并显式同步组件宽度 + 强制重绘。
         const MIN_NODE_WIDTH = 600;
         const PREFERRED_NODE_HEIGHT = 725;
-        const normalizeNodeSize = (minWidth = MIN_NODE_WIDTH) => {
+        let domWidget = null;
+        let settleTimer = null;
+
+        const applyNodeSize = (minWidth = MIN_NODE_WIDTH) => {
             const w = Number(node.size?.[0] ?? 0);
             const h = Number(node.size?.[1] ?? 0);
             const targetW = Math.max(w, minWidth);
@@ -242,7 +246,24 @@ app.registerExtension({
             if (targetW !== w || targetH !== h) {
                 node.setSize([targetW, targetH]);
             }
+            if (domWidget && Number(node.size?.[0])) {
+                domWidget.width = Number(node.size[0]);
+            }
             app.canvas?.setDirty?.(true, true);
+        };
+
+        const settleLayout = (minWidth = MIN_NODE_WIDTH) => {
+            if (settleTimer) clearInterval(settleTimer);
+            let ticks = 0;
+            applyNodeSize(minWidth);
+            requestAnimationFrame(() => applyNodeSize(minWidth));
+            settleTimer = setInterval(() => {
+                applyNodeSize(minWidth);
+                if (++ticks >= 30) {
+                    clearInterval(settleTimer);
+                    settleTimer = null;
+                }
+            }, 100);
         };
 
         // Guarantee persistent serialization across ComfyUI reloads
@@ -260,7 +281,7 @@ app.registerExtension({
                 refreshUIFromConfig();
             }
             // 载入工作流时若节点被保存成了过窄的宽度，这里补回可用宽度
-            requestAnimationFrame(() => normalizeNodeSize(420));
+            settleLayout(MIN_NODE_WIDTH);
         };
 
         const el = (tag, cls, text) => {
@@ -1197,14 +1218,19 @@ app.registerExtension({
         btnFootRun.onclick = runComfy;
         btnSyncComfy.onclick = () => { syncConfig(); app.queuePrompt(0, 1); };
 
-        node.addDOMWidget("h3anim_ui", "custom", root, {
+        domWidget = node.addDOMWidget("h3anim_ui", "custom", root, {
             serialize: false, hideOnZoom: false, getMinHeight: () => 595,
         });
+        const prevResize = node.onResize;
+        node.onResize = function (size) {
+            if (prevResize) prevResize.apply(this, arguments);
+            if (domWidget && Number(node.size?.[0])) {
+                domWidget.width = Number(node.size[0]);
+            }
+            app.canvas?.setDirty?.(true, true);
+        };
         node.setSize([MIN_NODE_WIDTH, PREFERRED_NODE_HEIGHT]);
-        normalizeNodeSize();
-        requestAnimationFrame(() => normalizeNodeSize());
-        setTimeout(() => normalizeNodeSize(), 150);
-        setTimeout(() => normalizeNodeSize(), 600);
+        settleLayout();
 
         const origExec = node.onExecuted;
         node.onExecuted = function (message) {
@@ -1219,6 +1245,10 @@ app.registerExtension({
         const origRemoved = node.onRemoved;
         node.onRemoved = function () {
             if (studio.rafId) cancelAnimationFrame(studio.rafId);
+            if (settleTimer) {
+                clearInterval(settleTimer);
+                settleTimer = null;
+            }
             ONE_NODES.delete(String(node.id));
             if (origRemoved) origRemoved.apply(this, arguments);
         };
