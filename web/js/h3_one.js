@@ -10,28 +10,30 @@ function injectStyles() {
             display: flex; flex-direction: column; gap: 6px; padding: 8px;
             background: #12151d; border: 1px solid #2b3242; border-radius: 8px;
             color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif;
-            font-size: 11px; box-sizing: border-box; width: 100%; user-select: none;
+            font-size: 11px; box-sizing: border-box; width: 100%; min-width: 0;
+            user-select: none;
         }
         .h3a-tabs {
-            display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px;
+            display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px;
             background: #0b0d12; padding: 3px; border-radius: 6px; border: 1px solid #232836;
         }
         .h3a-tab {
             background: transparent; color: #94a3b8; border: none; border-radius: 4px;
-            padding: 5px 4px; font-size: 11px; font-weight: 600; cursor: pointer;
+            padding: 5px 1px; font-size: 10px; font-weight: 600; cursor: pointer;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .h3a-tab.active { background: #263147; color: #f8fafc; }
-        .h3a-panel { display: none; flex-direction: column; gap: 6px; }
+        .h3a-panel { display: none; flex-direction: column; gap: 6px; min-width: 0; }
         .h3a-panel.active { display: flex; }
         .h3a-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-        .h3a-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-        .h3a-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+        .h3a-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px; }
+        .h3a-grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
         .h3a-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
         .h3a-lbl { font-size: 10px; color: #94a3b8; display: flex; justify-content: space-between; }
         .h3a-inp, .h3a-sel, .h3a-txt {
             background: #0b0d13; color: #f1f5f9; border: 1px solid #32394b;
             border-radius: 4px; padding: 4px 6px; font-size: 11px; width: 100%;
-            box-sizing: border-box; font-family: inherit;
+            box-sizing: border-box; font-family: inherit; min-width: 0;
         }
         .h3a-txt { resize: vertical; min-height: 98px; line-height: 1.35; }
         .h3a-details {
@@ -227,6 +229,22 @@ app.registerExtension({
             }
         };
 
+        // ComfyUI 会把 DOM 组件宽度设为「节点宽度 − 20」。部分前端版本在挂载时会把
+        // 组件宽度固定在节点创建时的初始尺寸（约 265），之后不再跟随 setSize，
+        // 面板就会停在约 245px 宽。这里在创建/载入后多推几次尺寸并强制重绘。
+        const MIN_NODE_WIDTH = 600;
+        const PREFERRED_NODE_HEIGHT = 725;
+        const normalizeNodeSize = (minWidth = MIN_NODE_WIDTH) => {
+            const w = Number(node.size?.[0] ?? 0);
+            const h = Number(node.size?.[1] ?? 0);
+            const targetW = Math.max(w, minWidth);
+            const targetH = Math.max(h, PREFERRED_NODE_HEIGHT);
+            if (targetW !== w || targetH !== h) {
+                node.setSize([targetW, targetH]);
+            }
+            app.canvas?.setDirty?.(true, true);
+        };
+
         // Guarantee persistent serialization across ComfyUI reloads
         const origSerialize = node.onSerialize;
         node.onSerialize = function (o) {
@@ -241,6 +259,8 @@ app.registerExtension({
                 Object.assign(cfg, o.h3anim_saved_cfg);
                 refreshUIFromConfig();
             }
+            // 载入工作流时若节点被保存成了过窄的宽度，这里补回可用宽度
+            requestAnimationFrame(() => normalizeNodeSize(420));
         };
 
         const el = (tag, cls, text) => {
@@ -1180,7 +1200,11 @@ app.registerExtension({
         node.addDOMWidget("h3anim_ui", "custom", root, {
             serialize: false, hideOnZoom: false, getMinHeight: () => 595,
         });
-        node.setSize([610, 725]);
+        node.setSize([MIN_NODE_WIDTH, PREFERRED_NODE_HEIGHT]);
+        normalizeNodeSize();
+        requestAnimationFrame(() => normalizeNodeSize());
+        setTimeout(() => normalizeNodeSize(), 150);
+        setTimeout(() => normalizeNodeSize(), 600);
 
         const origExec = node.onExecuted;
         node.onExecuted = function (message) {
