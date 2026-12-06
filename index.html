@@ -730,6 +730,9 @@
     (() => {
       "use strict";
 
+      // 图集所在目录（相对本文件）。若把本页放进 Animationstest/ 目录，改成 "" 即可。
+      const SHEET_DIR = "Animationstest/";
+
       const animations = {
         walk_forward: { sheet: "mina_walk_forward_sheet.png", frames: 15, columns: 4, cellWidth: 188, cellHeight: 512, fps: 12, kind: "walk" },
         walk_forward_left: { sheet: "mina_walk_forward_left_sheet.png", frames: 14, columns: 4, cellWidth: 254, cellHeight: 524, fps: 12, kind: "walk" },
@@ -800,14 +803,22 @@
         if (imageCache.has(name)) return imageCache.get(name);
         const descriptor = animations[name];
         const image = new Image();
+        // 优先从 SHEET_DIR 读取；找不到时回退到本文件同目录（兼容把页面放进 Animationstest/ 的用法）
+        const sources = SHEET_DIR ? [SHEET_DIR + descriptor.sheet, descriptor.sheet] : [descriptor.sheet];
+        let attempt = 0;
         const promise = new Promise((resolve, reject) => {
           image.onload = () => resolve({ image, descriptor });
           image.onerror = () => {
+            attempt += 1;
+            if (attempt < sources.length) {
+              image.src = sources[attempt];
+              return;
+            }
             imageCache.delete(name);
-            reject(new Error("Could not load " + descriptor.sheet));
+            reject(new Error("Could not load " + sources.join(" or ")));
           };
         });
-        image.src = descriptor.sheet;
+        image.src = sources[0];
         imageCache.set(name, promise);
         return promise;
       }

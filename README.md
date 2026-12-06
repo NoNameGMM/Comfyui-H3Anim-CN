@@ -119,7 +119,7 @@ ComfyUI/output/H3Anim/<资源名>/
 
 仓库根目录的 `index.html` 是一个独立的动画预览 / 展示页（Afterglow 主题），会读取 Mina 的图集来播放走路、待机、互动等动作。
 
-该页面按**同目录相对路径**加载图片，因此需要把 `index.html` 复制到 `Animationstest/` 目录下再双击打开（或在该目录启动一个静态服务器）。否则图集会 404。
+该页面按相对路径从 `Animationstest/` 读取图集，直接在仓库根目录双击 `index.html` 即可打开；若用静态服务器，请把仓库根目录作为站点根目录。如果你把 `index.html` 移动到 `Animationstest/` 目录里，把脚本开头的 `SHEET_DIR` 改成 `""` 即可。
 
 ### 八方向合成脚本 `Converter.py`
 
