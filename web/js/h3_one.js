@@ -250,15 +250,13 @@ app.registerExtension({
                 domWidget.width = want;
                 changed = true;
             }
-            // 兜底：若前端忽略了组件宽度、或复位成了旧布局值，直接按节点宽度撑开面板
-            const scale = Number(app.canvas?.ds?.scale ?? 1) || 1;
-            const expected = Math.max(0, want - 20);
-            const rect = root.getBoundingClientRect();
-            if (rect.width > 0 && rect.width < expected * scale - 4) {
-                root.style.width = `${expected}px`;
+            // 面板宽度直接写死在根元素上：即使前端把覆盖层宽度改回旧值，
+            // 也不会出现"先变窄再恢复"的闪烁
+            const desired = Math.max(0, Math.round(want - 20));
+            const cssW = `${desired}px`;
+            if (root.style.width !== cssW) {
+                root.style.width = cssW;
                 changed = true;
-            } else if (root.style.width) {
-                root.style.width = "";
             }
             if (changed) app.canvas?.setDirty?.(true, true);
             return changed;
@@ -290,10 +288,10 @@ app.registerExtension({
             }, 100);
         };
 
-        // 常驻校验：点击选中、载入工作流等操作后若面板宽度被重置，会在 400ms 内纠正
+        // 常驻校验：点击选中、载入工作流等操作后若面板宽度被重置，会在 250ms 内纠正
         const startWidthWatch = () => {
             if (widthTimer) clearInterval(widthTimer);
-            widthTimer = setInterval(() => syncWidgetWidth(), 400);
+            widthTimer = setInterval(() => syncWidgetWidth(), 250);
         };
 
         // Guarantee persistent serialization across ComfyUI reloads
