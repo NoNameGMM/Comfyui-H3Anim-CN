@@ -230,13 +230,39 @@ app.registerExtension({
         };
 
         // ComfyUI 会把 DOM 组件宽度设为「节点宽度 − 20」。部分前端只在组件挂载时
-        // 读取一次节点宽度，之后节点 setSize 不会带动面板，面板就会停在创建时的
-        // 初始宽度（约 246 − 20 = 226），出现「节点很宽、面板很窄」的挤压。
-        // 这里在创建/载入后持续收敛几秒，并显式同步组件宽度 + 强制重绘。
+        // 读取一次节点宽度，之后节点 setSize 不会带动面板；点击/选中节点时还可能
+        // 用旧的布局值再算一次，面板就会退回创建时的初始宽度（约 246 − 20 = 226）。
+        // 这里统一以节点的实际渲染宽度为准，并在创建/载入后持续收敛 + 常驻校验。
         const MIN_NODE_WIDTH = 600;
         const PREFERRED_NODE_HEIGHT = 725;
         let domWidget = null;
         let settleTimer = null;
+        let widthTimer = null;
+
+        const syncWidgetWidth = (minWidth = 0) => {
+            if (!domWidget) return false;
+            const rendered = Number(node.width ?? 0);
+            const size = Number(node.size?.[0] ?? 0);
+            const renderSize = Number(node.renderingSize?.[0] ?? 0);
+            const want = Math.max(rendered, size, renderSize, minWidth);
+            let changed = false;
+            if (Math.abs(Number(domWidget.width ?? 0) - want) >= 1) {
+                domWidget.width = want;
+                changed = true;
+            }
+            // 兜底：若前端忽略了组件宽度、或复位成了旧布局值，直接按节点宽度撑开面板
+            const scale = Number(app.canvas?.ds?.scale ?? 1) || 1;
+            const expected = Math.max(0, want - 20);
+            const rect = root.getBoundingClientRect();
+            if (rect.width > 0 && rect.width < expected * scale - 4) {
+                root.style.width = `${expected}px`;
+                changed = true;
+            } else if (root.style.width) {
+                root.style.width = "";
+            }
+            if (changed) app.canvas?.setDirty?.(true, true);
+            return changed;
+        };
 
         const applyNodeSize = (minWidth = MIN_NODE_WIDTH) => {
             const w = Number(node.size?.[0] ?? 0);
@@ -246,9 +272,7 @@ app.registerExtension({
             if (targetW !== w || targetH !== h) {
                 node.setSize([targetW, targetH]);
             }
-            if (domWidget && Number(node.size?.[0])) {
-                domWidget.width = Number(node.size[0]);
-            }
+            syncWidgetWidth(minWidth);
             app.canvas?.setDirty?.(true, true);
         };
 
@@ -264,6 +288,12 @@ app.registerExtension({
                     settleTimer = null;
                 }
             }, 100);
+        };
+
+        // 常驻校验：点击选中、载入工作流等操作后若面板宽度被重置，会在 400ms 内纠正
+        const startWidthWatch = () => {
+            if (widthTimer) clearInterval(widthTimer);
+            widthTimer = setInterval(() => syncWidgetWidth(), 400);
         };
 
         // Guarantee persistent serialization across ComfyUI reloads
@@ -1224,13 +1254,18 @@ app.registerExtension({
         const prevResize = node.onResize;
         node.onResize = function (size) {
             if (prevResize) prevResize.apply(this, arguments);
-            if (domWidget && Number(node.size?.[0])) {
-                domWidget.width = Number(node.size[0]);
+            // 点击/选中节点时前端可能用旧的布局值把宽度改回初始值，这里兜底恢复
+            const w = Number(node.size?.[0] ?? 0);
+            const h = Number(node.size?.[1] ?? 0);
+            if (w > 0 && w < MIN_NODE_WIDTH) {
+                node.setSize([MIN_NODE_WIDTH, Math.max(h, PREFERRED_NODE_HEIGHT)]);
             }
+            syncWidgetWidth();
             app.canvas?.setDirty?.(true, true);
         };
         node.setSize([MIN_NODE_WIDTH, PREFERRED_NODE_HEIGHT]);
         settleLayout();
+        startWidthWatch();
 
         const origExec = node.onExecuted;
         node.onExecuted = function (message) {
@@ -1248,6 +1283,10 @@ app.registerExtension({
             if (settleTimer) {
                 clearInterval(settleTimer);
                 settleTimer = null;
+            }
+            if (widthTimer) {
+                clearInterval(widthTimer);
+                widthTimer = null;
             }
             ONE_NODES.delete(String(node.id));
             if (origRemoved) origRemoved.apply(this, arguments);
