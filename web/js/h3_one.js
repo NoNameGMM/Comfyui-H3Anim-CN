@@ -96,6 +96,16 @@ function pickMatch(items, keywords, fallback = "") {
 const ONE_NODES = new Map();
 let OPTIONS_CACHE = null;
 
+// 仅用于下拉框显示，配置里始终保存英文 key，保证工作流与后端兼容
+const BACKDROP_LABELS = {
+    "Neutral Gray (#808080)": "中性灰（#808080）",
+    "Green Screen (#00FF00)": "绿幕（#00FF00）",
+    "Dark Studio (#202228)": "暗色影棚（#202228）",
+    "White Studio (#FFFFFF)": "白色影棚（#FFFFFF）",
+};
+let ANIM_LABELS = {};
+const presetLabel = (key) => ANIM_LABELS[key] || key;
+
 async function fetchOptions(force = false) {
     if (OPTIONS_CACHE && !force) return OPTIONS_CACHE;
     try {
@@ -288,11 +298,11 @@ app.registerExtension({
         const panels = {};
         const tabBtns = {};
         const tabDefs = [
-            ["gen", "⚡ Generate"],
-            ["matte", "✂️ Matte"],
-            ["studio", "🎞️ Studio"],
-            ["export", "📦 Export"],
-            ["history", "🕘 History"],
+            ["gen", "⚡ 生成"],
+            ["matte", "✂️ 抠像"],
+            ["studio", "🎞️ 工作室"],
+            ["export", "📦 导出"],
+            ["history", "🕘 历史"],
         ];
 
         const switchTab = (key) => {
@@ -319,15 +329,15 @@ app.registerExtension({
         const updatePathPreview = () => {
             const a = (cfg.asset_name || "character").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_") || "character";
             const act = (cfg.action_tag || "anim").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_") || "anim";
-            if (expPathPreview) expPathPreview.textContent = `Output: ${cfg.export_root}/${a}/${a}_${act}_sheet.png`;
+            if (expPathPreview) expPathPreview.textContent = `输出：${cfg.export_root}/${a}/${a}_${act}_sheet.png`;
         };
-        const selNameStyle = mkSelect([["words", "Words (walk_forward_right)"], ["compass", "Compass (walk_se)"]], cfg.name_style, (v) => {
+        const selNameStyle = mkSelect([["words", "单词（walk_forward_right）"], ["compass", "方位（walk_se）"]], cfg.name_style, (v) => {
             cfg.name_style = v;
             applyActionTagFromPreset(cfg.prompt_preset);
         });
         inpAsset.oninput = () => { cfg.asset_name = inpAsset.value; updatePathPreview(); syncConfig(); };
         inpAction.oninput = () => { cfg.action_tag = inpAction.value; updatePathPreview(); syncConfig(); };
-        idBar.append(mkField("Asset Name", inpAsset), mkField("Action Tag", inpAction), mkField("Tag Format", selNameStyle));
+        idBar.append(mkField("资源名称", inpAsset), mkField("动作标签", inpAction), mkField("标签格式", selNameStyle));
         root.appendChild(idBar);
 
         const applyActionTagFromPreset = (animName) => {
@@ -371,7 +381,7 @@ app.registerExtension({
         let animationGroups = new Map();
         const selCategory = mkSelect([], "", (category) => {
             const presets = animationGroups.get(category) || [];
-            selPreset._fill(presets.map((key) => [key, key]), presets[0]);
+            selPreset._fill(presets.map((key) => [key, presetLabel(key)]), presets[0]);
             if (presets.length) {
                 cfg.prompt_preset = presets[0];
                 applyActionTagFromPreset(cfg.prompt_preset);
@@ -384,23 +394,23 @@ app.registerExtension({
             compilePromptFromUI();
         });
         selPreset.style.flex = "1";
-        const btnReloadJSON = el("button", "h3a-btn", "🔄 Reload JSON"); btnReloadJSON.type = "button";
+        const btnReloadJSON = el("button", "h3a-btn", "🔄 重载预设"); btnReloadJSON.type = "button";
         const presetControls = el("div", "h3a-row");
         presetControls.append(selPreset, btnReloadJSON);
-        presetRow.append(mkField("Category", selCategory), mkField("Animation Preset", presetControls));
+        presetRow.append(mkField("分类", selCategory), mkField("动画预设", presetControls));
 
         const injectGrid = el("div", "h3a-grid2");
         const selStyle = mkSelect([], cfg.style_preset, (v) => { cfg.style_preset = v; compilePromptFromUI(); });
         const selBackdrop = mkSelect([], cfg.backdrop_preset, (v) => { cfg.backdrop_preset = v; compilePromptFromUI(); });
-        injectGrid.append(mkField("Style Injection", selStyle), mkField("Backdrop Injection", selBackdrop));
+        injectGrid.append(mkField("风格注入", selStyle), mkField("背景注入", selBackdrop));
 
         const txtPrompt = stopKeys(el("textarea", "h3a-txt"));
         txtPrompt.value = cfg.prompt;
         txtPrompt.oninput = () => { cfg.prompt = txtPrompt.value; syncConfig(); };
 
         const loopRow = el("div", "h3a-row");
-        const chkLoopLock = mkChk("Loop Lock (Start == End Pose)", "loop_lock", () => compilePromptFromUI());
-        const chkHardLoop = mkChk("FL2VA: First = Last Frame", "hard_loop_fl2va");
+        const chkLoopLock = mkChk("循环锁定（首尾姿态一致）", "loop_lock", () => compilePromptFromUI());
+        const chkHardLoop = mkChk("FL2VA：首帧 = 末帧", "hard_loop_fl2va");
         loopRow.append(chkLoopLock.wrap, chkHardLoop.wrap);
 
         const quickGrid = el("div", "h3a-grid3");
@@ -410,92 +420,92 @@ app.registerExtension({
         inpH.onchange = () => { cfg.height = Number(inpH.value) || 768; syncConfig(); };
         const inpDur = stopKeys(el("input", "h3a-inp")); inpDur.type = "number"; inpDur.step = 0.1; inpDur.value = cfg.duration_sec;
         inpDur.onchange = () => { cfg.duration_sec = Number(inpDur.value) || 2.0; syncConfig(); };
-        quickGrid.append(mkField("Width", inpW), mkField("Height", inpH), mkField("Duration (sec)", inpDur));
+        quickGrid.append(mkField("宽度", inpW), mkField("高度", inpH), mkField("时长（秒）", inpDur));
 
         const seedRow = el("div", "h3a-row");
         const inpSeed = stopKeys(el("input", "h3a-inp")); inpSeed.type = "number"; inpSeed.value = cfg.seed; inpSeed.style.flex = "1";
         inpSeed.onchange = () => { cfg.seed = Number(inpSeed.value) || 0; syncConfig(); };
-        const btnDice = el("button", "h3a-btn", "🎲 Random"); btnDice.type = "button";
+        const btnDice = el("button", "h3a-btn", "🎲 随机"); btnDice.type = "button";
         btnDice.onclick = () => { cfg.seed = Math.floor(Math.random() * 1e14); inpSeed.value = cfg.seed; syncConfig(); };
-        const btnLockSeed = el("button", `h3a-btn ${cfg.seed_locked ? "green" : ""}`, cfg.seed_locked ? "🔒 Fixed" : "🔓 Auto");
+        const btnLockSeed = el("button", `h3a-btn ${cfg.seed_locked ? "green" : ""}`, cfg.seed_locked ? "🔒 固定" : "🔓 自动");
         btnLockSeed.type = "button";
         btnLockSeed.onclick = () => {
             cfg.seed_locked = !cfg.seed_locked;
-            btnLockSeed.textContent = cfg.seed_locked ? "🔒 Fixed" : "🔓 Auto";
+            btnLockSeed.textContent = cfg.seed_locked ? "🔒 固定" : "🔓 自动";
             btnLockSeed.classList.toggle("green", cfg.seed_locked);
             syncConfig();
         };
-        seedRow.append(el("span", "", "Seed:"), inpSeed, btnDice, btnLockSeed);
+        seedRow.append(el("span", "", "种子："), inpSeed, btnDice, btnLockSeed);
 
         const detModels = el("details", "h3a-details");
-        detModels.appendChild(el("summary", "", "Models (UNET / CLIP / VAE / LoRA)"));
+        detModels.appendChild(el("summary", "", "模型（UNET / CLIP / VAE / LoRA）"));
         const detModelsBody = el("div", "h3a-details-body");
-        const selMode = mkSelect([["Reference to Video (Ref2VA)", "Reference to Video (Ref2VA)"], ["Image to Video (FL2VA)", "Image to Video (FL2VA)"]], cfg.mode, (v) => cfg.mode = v);
+        const selMode = mkSelect([["Reference to Video (Ref2VA)", "参考图生视频（Ref2VA）"], ["Image to Video (FL2VA)", "首帧生视频（FL2VA）"]], cfg.mode, (v) => cfg.mode = v);
         const selUnet = mkSelect([], cfg.unet_name, (v) => cfg.unet_name = v);
         const selClip = mkSelect([], cfg.clip_name, (v) => cfg.clip_name = v);
         const selVae = mkSelect([], cfg.video_vae_name, (v) => cfg.video_vae_name = v);
-        const selLora = mkSelect(["none"], cfg.lora_name, (v) => cfg.lora_name = v);
+        const selLora = mkSelect([["none", "无"]], cfg.lora_name, (v) => cfg.lora_name = v);
         const sldLora = mkSlider(-2, 2, 0.05, cfg.lora_strength, (v) => cfg.lora_strength = v);
         const loraGrid = el("div", "h3a-grid2");
-        loraGrid.append(mkField("LoRA", selLora), mkField("LoRA Strength", sldLora.input, sldLora.badge));
-        detModelsBody.append(mkField("H3 Mode", selMode), mkField("Diffusion Model (UNET)", selUnet), mkField("Text Encoder (CLIP)", selClip), mkField("Video VAE", selVae), loraGrid);
+        loraGrid.append(mkField("LoRA", selLora), mkField("LoRA 强度", sldLora.input, sldLora.badge));
+        detModelsBody.append(mkField("H3 模式", selMode), mkField("扩散模型（UNET）", selUnet), mkField("文本编码器（CLIP）", selClip), mkField("视频 VAE", selVae), loraGrid);
         detModels.appendChild(detModelsBody);
 
         const detSamp = el("details", "h3a-details");
-        detSamp.appendChild(el("summary", "", "Sampler & Attention (Steps / SLA / Override)"));
+        detSamp.appendChild(el("summary", "", "采样器与注意力（步数 / SLA / 覆盖）"));
         const detSampBody = el("div", "h3a-details-body");
         const sampGrid1 = el("div", "h3a-grid3");
         const inpSteps = stopKeys(el("input", "h3a-inp")); inpSteps.type = "number"; inpSteps.value = cfg.steps;
         inpSteps.onchange = () => { cfg.steps = Number(inpSteps.value) || 8; syncConfig(); };
         const selSamp = mkSelect(["res_multistep", "euler", "uni_pc", "dpmpp_2m", "lcm"], cfg.sampler_name, (v) => cfg.sampler_name = v);
         const selSched = mkSelect(["simple", "normal", "karras", "beta"], cfg.scheduler, (v) => cfg.scheduler = v);
-        sampGrid1.append(mkField("Steps", inpSteps), mkField("Sampler", selSamp), mkField("Scheduler", selSched));
+        sampGrid1.append(mkField("步数", inpSteps), mkField("采样器", selSamp), mkField("调度器", selSched));
 
         const sampGrid2 = el("div", "h3a-grid3");
-        const selSparse = mkSelect(["sla", "vsa", "sol-attn", "none"], cfg.sparse_attention, (v) => cfg.sparse_attention = v);
+        const selSparse = mkSelect([["sla", "SLA（默认）"], ["vsa", "VSA"], ["sol-attn", "Sol-Attn"], ["none", "关闭"]], cfg.sparse_attention, (v) => cfg.sparse_attention = v);
         const inpKeep = stopKeys(el("input", "h3a-inp")); inpKeep.type = "number"; inpKeep.step = 0.5; inpKeep.value = cfg.sparse_keep_percent;
         inpKeep.onchange = () => { cfg.sparse_keep_percent = Number(inpKeep.value) || 10; syncConfig(); };
         const inpExact = stopKeys(el("input", "h3a-inp")); inpExact.type = "number"; inpExact.value = cfg.exact_frames_override;
         inpExact.onchange = () => { cfg.exact_frames_override = Number(inpExact.value) || 0; syncConfig(); };
-        sampGrid2.append(mkField("Sparse Attn", selSparse), mkField("Keep %", inpKeep), mkField("Frames Override", inpExact));
+        sampGrid2.append(mkField("稀疏注意力", selSparse), mkField("保留比例（%）", inpKeep), mkField("帧数覆盖", inpExact));
         detSampBody.append(sampGrid1, sampGrid2);
         detSamp.appendChild(detSampBody);
 
-        pGen.append(presetRow, injectGrid, mkField("Compiled Prompt", txtPrompt), loopRow, quickGrid, seedRow, detModels, detSamp);
+        pGen.append(presetRow, injectGrid, mkField("合成提示词", txtPrompt), loopRow, quickGrid, seedRow, detModels, detSamp);
 
         // ================= TAB 2: MATTE =================
         const pMatte = panels.matte;
-        const selBgModel = mkSelect(["none (use bg_mode keyer)"], cfg.bg_removal_model, (v) => cfg.bg_removal_model = v);
+        const selBgModel = mkSelect([["none (use bg_mode keyer)", "无（使用键控模式）"]], cfg.bg_removal_model, (v) => cfg.bg_removal_model = v);
         const bgGrid = el("div", "h3a-grid2");
         const selBgMode = mkSelect([
-            ["auto_border", "Auto Border"], ["gray_studio", "Gray Studio"], ["green_screen", "Green Screen"],
-            ["magenta_screen", "Magenta Screen"], ["blue_screen", "Blue Screen"], ["white", "White"],
-            ["black", "Black"], ["custom_hex", "Custom Hex"], ["none (keep RGB)", "None (Keep RGB)"],
+            ["auto_border", "自动边缘色"], ["gray_studio", "灰色影棚"], ["green_screen", "绿幕"],
+            ["magenta_screen", "品红幕"], ["blue_screen", "蓝幕"], ["white", "白幕"],
+            ["black", "黑幕"], ["custom_hex", "自定义 HEX"], ["none (keep RGB)", "无（保留原 RGB）"],
         ], cfg.bg_mode, (v) => cfg.bg_mode = v);
         const inpHex = stopKeys(el("input", "h3a-inp")); inpHex.value = cfg.custom_hex;
         inpHex.onchange = () => { cfg.custom_hex = inpHex.value; syncConfig(); };
-        bgGrid.append(mkField("Fallback / Key Mode", selBgMode), mkField("Custom Hex", inpHex));
+        bgGrid.append(mkField("兜底 / 键控模式", selBgMode), mkField("自定义 HEX", inpHex));
 
         const detRefine = el("details", "h3a-details");
         detRefine.open = true;
-        detRefine.appendChild(el("summary", "", "Edge Refine & Spill Suppression"));
+        detRefine.appendChild(el("summary", "", "边缘细化与溢色抑制"));
         const detRefBody = el("div", "h3a-details-body");
         const sldTol = mkSlider(0.01, 0.60, 0.01, cfg.key_tolerance, (v) => cfg.key_tolerance = v);
         const sldSoft = mkSlider(0.00, 0.30, 0.01, cfg.edge_softness, (v) => cfg.edge_softness = v);
         const sldSpill = mkSlider(0.00, 1.00, 0.05, cfg.spill_suppression, (v) => cfg.spill_suppression = v);
         const sldErode = mkSlider(-4, 6, 1, cfg.alpha_erode_px, (v) => cfg.alpha_erode_px = v);
-        const chkProt = mkChk("Protect interior highlights (border flood-fill)", "protect_interior");
+        const chkProt = mkChk("保护主体内部高光（边界连通填充）", "protect_interior");
         detRefBody.append(
-            mkField("Key Tolerance", sldTol.input, sldTol.badge),
-            mkField("Edge Softness", sldSoft.input, sldSoft.badge),
-            mkField("Spill / Halo Suppression", sldSpill.input, sldSpill.badge),
-            mkField("Alpha Erode / Dilate (px)", sldErode.input, sldErode.badge),
+            mkField("键控容差", sldTol.input, sldTol.badge),
+            mkField("边缘柔和度", sldSoft.input, sldSoft.badge),
+            mkField("溢色 / 光晕抑制", sldSpill.input, sldSpill.badge),
+            mkField("Alpha 腐蚀 / 膨胀（像素）", sldErode.input, sldErode.badge),
             chkProt.wrap
         );
         detRefine.appendChild(detRefBody);
-        const btnRematteNow = el("button", "h3a-btn primary", "✂️ Apply Matting to Cached Clip (~0.4s)");
+        const btnRematteNow = el("button", "h3a-btn primary", "✂️ 对缓存片段重新抠像（约 0.4 秒）");
         btnRematteNow.type = "button";
-        pMatte.append(mkField("AI Background Removal Model (BiRefNet)", selBgModel), bgGrid, detRefine, btnRematteNow);
+        pMatte.append(mkField("AI 抠像模型（BiRefNet）", selBgModel), bgGrid, detRefine, btnRematteNow);
 
         // ================= TAB 3: STUDIO =================
         const pStudio = panels.studio;
@@ -515,7 +525,7 @@ app.registerExtension({
 
         const hud = el("div");
         hud.style.cssText = "position:absolute;top:6px;left:6px;right:6px;display:flex;justify-content:space-between;pointer-events:none;font-size:10px;";
-        const hudLeft = el("span", "", "Run node or load from History");
+        const hudLeft = el("span", "", "运行节点或从历史载入");
         hudLeft.style.cssText = "background:rgba(0,0,0,0.72);padding:2px 6px;border-radius:4px;";
         const hudRight = el("span", "", "");
         hudRight.style.cssText = "background:rgba(0,0,0,0.72);padding:2px 6px;border-radius:4px;color:#86efac;";
@@ -526,11 +536,11 @@ app.registerExtension({
         const btnPlay = el("button", "h3a-btn primary", "⏸"); btnPlay.type = "button";
         const btnPrev = el("button", "h3a-btn", "◀"); btnPrev.type = "button";
         const btnNext = el("button", "h3a-btn", "▶"); btnNext.type = "button";
-        const selPlayMode = mkSelect([["selected", "Loop: Seq"], ["pingpong", "Ping-Pong"], ["all", "Loop: All"]], studio.playMode, (v) => { studio.playMode = v; studio.cursor = 0; });
+        const selPlayMode = mkSelect([["selected", "循环：序列"], ["pingpong", "乒乓"], ["all", "循环：全部"]], studio.playMode, (v) => { studio.playMode = v; studio.cursor = 0; });
         selPlayMode.style.width = "auto";
         const inpFps = stopKeys(el("input", "h3a-inp")); inpFps.type = "number"; inpFps.value = cfg.fps; inpFps.style.width = "40px";
         inpFps.onchange = () => { cfg.fps = Math.max(1, Math.min(60, Number(inpFps.value) || 12)); syncConfig(); };
-        const selSeamBlend = mkSelect([["0", "Seam: 0f"], ["1", "Seam: 1f"], ["2", "Seam: 2f"]], String(cfg.seam_blend_frames), (v) => {
+        const selSeamBlend = mkSelect([["0", "接缝：0 帧"], ["1", "接缝：1 帧"], ["2", "接缝：2 帧"]], String(cfg.seam_blend_frames), (v) => {
             cfg.seam_blend_frames = Number(v) || 0;
             if (selSeamBlendExp) selSeamBlendExp.value = String(cfg.seam_blend_frames);
             syncConfig();
@@ -538,33 +548,33 @@ app.registerExtension({
         selSeamBlend.style.width = "auto";
         const btnOnion = el("button", "h3a-btn", "🧅"); btnOnion.type = "button";
         const btnGuides = el("button", "h3a-btn green", "┼"); btnGuides.type = "button";
-        const selViewBg = mkSelect([["checker", "Grid"], ["dark", "Dark"], ["light", "Light"], ["green", "Green"]], studio.bgView, (v) => {
+        const selViewBg = mkSelect([["checker", "网格"], ["dark", "深色"], ["light", "浅色"], ["green", "绿色"]], studio.bgView, (v) => {
             studio.bgView = v; viewport.style.background = bgStyles[v];
         });
         selViewBg.style.width = "auto";
-        tBar.append(btnPlay, btnPrev, btnNext, selPlayMode, el("span", "", "FPS:"), inpFps, selSeamBlend, btnOnion, btnGuides, selViewBg);
+        tBar.append(btnPlay, btnPrev, btnNext, selPlayMode, el("span", "", "帧率："), inpFps, selSeamBlend, btnOnion, btnGuides, selViewBg);
 
         const sBar = el("div", "h3a-row");
-        const btnAutoLoop = el("button", "h3a-btn primary", "✨ Auto Loop"); btnAutoLoop.type = "button";
+        const btnAutoLoop = el("button", "h3a-btn primary", "✨ 自动循环"); btnAutoLoop.type = "button";
         const btnS1 = el("button", "h3a-btn", "1x"); btnS1.type = "button";
         const btnS2 = el("button", "h3a-btn", "2x"); btnS2.type = "button";
         const btnS3 = el("button", "h3a-btn", "3x"); btnS3.type = "button";
-        const btnRev = el("button", "h3a-btn", "⇄ Rev"); btnRev.type = "button";
-        const btnPing = el("button", "h3a-btn", "🔁 Ping"); btnPing.type = "button";
-        const btnAll = el("button", "h3a-btn", "All"); btnAll.type = "button";
-        const btnClr = el("button", "h3a-btn", "Clr"); btnClr.type = "button";
+        const btnRev = el("button", "h3a-btn", "⇄ 反转"); btnRev.type = "button";
+        const btnPing = el("button", "h3a-btn", "🔁 乒乓"); btnPing.type = "button";
+        const btnAll = el("button", "h3a-btn", "全选"); btnAll.type = "button";
+        const btnClr = el("button", "h3a-btn", "清空"); btnClr.type = "button";
         sBar.append(btnAutoLoop, btnS1, btnS2, btnS3, btnRev, btnPing, btnAll, btnClr);
 
         const rawStrip = el("div", "h3a-strip"); rawStrip.style.minHeight = "64px";
         const detSeq = el("details", "h3a-details"); detSeq.open = true;
-        const seqSummary = el("summary", "", "Active Sequence (0 frames)");
+        const seqSummary = el("summary", "", "当前序列（0 帧）");
         detSeq.appendChild(seqSummary);
         const detSeqBody = el("div", "h3a-details-body");
         const seqTools = el("div", "h3a-row");
-        const btnMvL = el("button", "h3a-btn", "◀ Mv"); btnMvL.type = "button";
-        const btnMvR = el("button", "h3a-btn", "Mv ▶"); btnMvR.type = "button";
-        const btnDup = el("button", "h3a-btn green", "+ Dup"); btnDup.type = "button";
-        const btnDrop = el("button", "h3a-btn danger", "✕ Drop"); btnDrop.type = "button";
+        const btnMvL = el("button", "h3a-btn", "◀ 左移"); btnMvL.type = "button";
+        const btnMvR = el("button", "h3a-btn", "右移 ▶"); btnMvR.type = "button";
+        const btnDup = el("button", "h3a-btn green", "+ 复制"); btnDup.type = "button";
+        const btnDrop = el("button", "h3a-btn danger", "✕ 删除"); btnDrop.type = "button";
         const btnNxL = el("button", "h3a-btn", "←X"); btnNxL.type = "button";
         const btnNxR = el("button", "h3a-btn", "X→"); btnNxR.type = "button";
         const btnNyU = el("button", "h3a-btn", "↑Y"); btnNyU.type = "button";
@@ -575,19 +585,19 @@ app.registerExtension({
         detSeqBody.append(seqTools, seqStrip);
         detSeq.appendChild(detSeqBody);
 
-        pStudio.append(viewport, tBar, sBar, el("div", "h3a-lbl", "Raw Filmstrip — Click: toggle | Shift+Click: range | Alt+Click: scrub"), rawStrip, detSeq);
+        pStudio.append(viewport, tBar, sBar, el("div", "h3a-lbl", "原始逐帧 — 单击：切换 | Shift+单击：区间 | Alt+单击：定位"), rawStrip, detSeq);
 
         // ================= TAB 4: EXPORT =================
         const pExport = panels.export;
         const stabGrid = el("div", "h3a-grid2");
         const selStab = mkSelect([
-            ["foot_baseline_center", "Foot Baseline + Torso Center"],
-            ["bbox_center", "Bounding Box + Torso Center"],
-            ["none (original framing)", "None (Original Framing)"],
+            ["foot_baseline_center", "脚底基线 + 躯干中心"],
+            ["bbox_center", "包围盒 + 躯干中心"],
+            ["none (original framing)", "无（保持原始构图）"],
         ], cfg.stabilize_mode, (v) => cfg.stabilize_mode = v);
         const inpTargetH = stopKeys(el("input", "h3a-inp")); inpTargetH.type = "number"; inpTargetH.step = 16; inpTargetH.value = cfg.target_char_height;
         inpTargetH.onchange = () => { cfg.target_char_height = Math.max(0, Number(inpTargetH.value) || 0); syncConfig(); };
-        stabGrid.append(mkField("Stabilization / Anchor", selStab), mkField("Match Height px (0 = Native)", inpTargetH));
+        stabGrid.append(mkField("稳定 / 锚点", selStab), mkField("统一身高（像素，0 = 原始）", inpTargetH));
 
         const expGrid = el("div", "h3a-grid3");
         const inpPad = stopKeys(el("input", "h3a-inp")); inpPad.type = "number"; inpPad.value = cfg.cell_padding_px;
@@ -596,42 +606,42 @@ app.registerExtension({
         inpCell.onchange = () => { cfg.output_cell_size = Number(inpCell.value) || 0; syncConfig(); };
         const inpCols = stopKeys(el("input", "h3a-inp")); inpCols.type = "number"; inpCols.value = cfg.columns;
         inpCols.onchange = () => { cfg.columns = Number(inpCols.value) || 0; syncConfig(); };
-        expGrid.append(mkField("Padding (px)", inpPad), mkField("Square Cell (0=auto)", inpCell), mkField("Columns (0=auto)", inpCols));
+        expGrid.append(mkField("内边距（像素）", inpPad), mkField("方形单元（0 = 自动）", inpCell), mkField("列数（0 = 自动）", inpCols));
 
         const expGrid2 = el("div", "h3a-grid2");
         const inpRoot = stopKeys(el("input", "h3a-inp")); inpRoot.value = cfg.export_root;
         inpRoot.oninput = () => { cfg.export_root = inpRoot.value; updatePathPreview(); syncConfig(); };
-        const selSeamBlendExp = mkSelect([["0", "Off (0 frames)"], ["1", "Light (1 frame)"], ["2", "Smooth (2 frames)"]], String(cfg.seam_blend_frames), (v) => {
+        const selSeamBlendExp = mkSelect([["0", "关闭（0 帧）"], ["1", "轻度（1 帧）"], ["2", "平滑（2 帧）"]], String(cfg.seam_blend_frames), (v) => {
             cfg.seam_blend_frames = Number(v) || 0;
             selSeamBlend.value = String(cfg.seam_blend_frames);
             syncConfig();
         });
-        expGrid2.append(mkField("Output Root Folder", inpRoot), mkField("Loop Seam Blend", selSeamBlendExp));
+        expGrid2.append(mkField("输出根目录", inpRoot), mkField("循环接缝混合", selSeamBlendExp));
 
         const expPathPreview = el("div", "", "");
         expPathPreview.style.cssText = "font-size:10px;color:#86efac;background:#0b0e14;padding:4px 6px;border-radius:4px;border:1px solid #222a38;";
         updatePathPreview();
 
-        const chkOnlySheet = mkChk("Only Export Sheet + Atlas JSON (Skip individual _f000 PNGs)", "only_sheet_and_json", (on) => {
+        const chkOnlySheet = mkChk("仅导出图集 + Atlas JSON（跳过单帧 _f000 PNG）", "only_sheet_and_json", (on) => {
             seqOptWrap.style.opacity = on ? "0.4" : "1.0";
             seqOptWrap.style.pointerEvents = on ? "none" : "auto";
         });
-        const chkOverwrite = mkChk("Overwrite existing action file (no _0001 clutter)", "overwrite_export");
-        const chkManifest = mkChk("Update combined <asset>_animations.json", "update_manifest");
-        const chkLoopFlag = mkChk("Mark as looping in animations.json", "loop_anim");
+        const chkOverwrite = mkChk("覆盖同名动作文件（不产生 _0001 后缀）", "overwrite_export");
+        const chkManifest = mkChk("更新合并的 <asset>_animations.json", "update_manifest");
+        const chkLoopFlag = mkChk("在 animations.json 中标记为循环", "loop_anim");
 
         const seqOptRow = el("div", "h3a-row");
-        const chkSeq = mkChk("Individual PNGs", "save_png_sequence");
-        const chkSheet = mkChk("Sprite Sheet", "save_sprite_sheet");
+        const chkSeq = mkChk("单帧 PNG", "save_png_sequence");
+        const chkSheet = mkChk("精灵图集", "save_sprite_sheet");
         const chkAtlas = mkChk("Atlas JSON", "save_atlas_json");
         seqOptRow.append(chkSeq.wrap, chkSheet.wrap, chkAtlas.wrap);
         const seqOptWrap = seqOptRow;
         if (cfg.only_sheet_and_json) { seqOptWrap.style.opacity = "0.4"; seqOptWrap.style.pointerEvents = "none"; }
 
         const expBtns = el("div", "h3a-row");
-        const btnExportNow = el("button", "h3a-btn green", "💾 Export Sheet + JSON"); btnExportNow.type = "button";
-        const btnExportMirrored = el("button", "h3a-btn primary", "⇄ Export Mirrored Copy"); btnExportMirrored.type = "button";
-        const btnSyncComfy = el("button", "h3a-btn amber", "🔄 Sync Downstream Wires"); btnSyncComfy.type = "button";
+        const btnExportNow = el("button", "h3a-btn green", "💾 导出图集 + JSON"); btnExportNow.type = "button";
+        const btnExportMirrored = el("button", "h3a-btn primary", "⇄ 导出镜像副本"); btnExportMirrored.type = "button";
+        const btnSyncComfy = el("button", "h3a-btn amber", "🔄 同步下游连线"); btnSyncComfy.type = "button";
         expBtns.append(btnExportNow, btnExportMirrored, btnSyncComfy);
 
         pExport.append(stabGrid, expGrid, expGrid2, expPathPreview, chkOnlySheet.wrap, seqOptRow, chkOverwrite.wrap, chkManifest.wrap, chkLoopFlag.wrap, expBtns);
@@ -639,10 +649,10 @@ app.registerExtension({
         // ================= TAB 5: HISTORY =================
         const pHistory = panels.history;
         const histTop = el("div", "h3a-row"); histTop.style.justifyContent = "space-between";
-        const btnHistRefresh = el("button", "h3a-btn", "🔄 Refresh"); btnHistRefresh.type = "button";
-        const btnHistClear = el("button", "h3a-btn danger", "🗑 Clear All History"); btnHistClear.type = "button";
+        const btnHistRefresh = el("button", "h3a-btn", "🔄 刷新"); btnHistRefresh.type = "button";
+        const btnHistClear = el("button", "h3a-btn danger", "🗑 清空全部历史"); btnHistClear.type = "button";
         const histTopR = el("div", "h3a-row"); histTopR.append(btnHistRefresh, btnHistClear);
-        histTop.append(el("span", "", "Recent Generations"), histTopR);
+        histTop.append(el("span", "", "最近生成"), histTopR);
         const histList = el("div", "h3a-hist-list");
         pHistory.append(histTop, histList);
 
@@ -651,10 +661,10 @@ app.registerExtension({
         // Footer
         const footer = el("div", "h3a-footer");
         const statusTxt = el("span"); statusTxt.style.cssText = "font-size:10px;color:#94a3b8;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
-        statusTxt.textContent = "Ready.";
+        statusTxt.textContent = "就绪。";
         const footBtns = el("div", "h3a-row");
-        const btnFootRun = el("button", "h3a-btn primary", "▶ Generate"); btnFootRun.type = "button";
-        const btnFootExp = el("button", "h3a-btn green", "💾 Export"); btnFootExp.type = "button";
+        const btnFootRun = el("button", "h3a-btn primary", "▶ 生成"); btnFootRun.type = "button";
+        const btnFootExp = el("button", "h3a-btn green", "💾 导出"); btnFootExp.type = "button";
         footBtns.append(btnFootRun, btnFootExp);
         footer.append(statusTxt, footBtns);
         root.appendChild(footer);
@@ -667,7 +677,7 @@ app.registerExtension({
             const selectedCategory = [...animationGroups].find(([, presets]) => presets.includes(cfg.prompt_preset))?.[0];
             if (selectedCategory) {
                 selCategory.value = selectedCategory;
-                selPreset._fill(animationGroups.get(selectedCategory).map((key) => [key, key]), cfg.prompt_preset);
+                selPreset._fill(animationGroups.get(selectedCategory).map((key) => [key, presetLabel(key)]), cfg.prompt_preset);
             } else {
                 selPreset.value = cfg.prompt_preset;
             }
@@ -678,7 +688,7 @@ app.registerExtension({
             inpH.value = cfg.height;
             inpDur.value = cfg.duration_sec;
             inpSeed.value = cfg.seed;
-            btnLockSeed.textContent = cfg.seed_locked ? "🔒 Fixed" : "🔓 Auto";
+            btnLockSeed.textContent = cfg.seed_locked ? "🔒 固定" : "🔓 自动";
             btnLockSeed.classList.toggle("green", cfg.seed_locked);
             selMode.value = cfg.mode;
             selUnet.value = cfg.unet_name;
@@ -744,7 +754,7 @@ app.registerExtension({
             }
             if (!cnt) { lastSeamText = ""; return; }
             const pct = Math.max(0, Math.min(100, Math.round(100 - (diff / (cnt * 255)) * 100 * 2.2)));
-            lastSeamText = `Seam: ${pct}%`;
+            lastSeamText = `接缝吻合度：${pct}%`;
         };
 
         // --- Options & History Loaders ---
@@ -758,12 +768,16 @@ app.registerExtension({
             selUnet._fill(opts.unets, cfg.unet_name);
             selClip._fill(opts.clips, cfg.clip_name);
             selVae._fill(opts.vaes, cfg.video_vae_name);
-            selLora._fill(opts.loras, cfg.lora_name);
-            selBgModel._fill(opts.bg_models, cfg.bg_removal_model);
+            selLora._fill(opts.loras.map((key) => [key, key === "none" ? "无" : key]), cfg.lora_name);
+            selBgModel._fill(
+                opts.bg_models.map((key) => [key, key.startsWith("none") ? "无（使用键控模式）" : key]),
+                cfg.bg_removal_model,
+            );
 
             const animKeys = Object.keys(opts.animations || {});
             const styleKeys = Object.keys(opts.styles || {});
             const bdKeys = Object.keys(opts.backdrops || {});
+            ANIM_LABELS = Object.fromEntries(animKeys.map((k) => [k, opts.animations?.[k]?.label || k]));
 
             if (!animKeys.includes(cfg.prompt_preset) && animKeys.length) cfg.prompt_preset = animKeys[1] || animKeys[0];
             if (!styleKeys.includes(cfg.style_preset) && styleKeys.length) cfg.style_preset = styleKeys[0];
@@ -777,9 +791,9 @@ app.registerExtension({
             });
             const selectedCategory = opts.animations[cfg.prompt_preset]?.category || "Other";
             selCategory._fill([...animationGroups.keys()], selectedCategory);
-            selPreset._fill((animationGroups.get(selectedCategory) || []).map((key) => [key, key]), cfg.prompt_preset);
-            selStyle._fill(styleKeys, cfg.style_preset);
-            selBackdrop._fill(bdKeys, cfg.backdrop_preset);
+            selPreset._fill((animationGroups.get(selectedCategory) || []).map((key) => [key, presetLabel(key)]), cfg.prompt_preset);
+            selStyle._fill(styleKeys.map((key) => [key, opts.styles?.[key]?.label || key]), cfg.style_preset);
+            selBackdrop._fill(bdKeys.map((key) => [key, BACKDROP_LABELS[key] || key]), cfg.backdrop_preset);
 
             if (!cfg.prompt) compilePromptFromUI();
             refreshUIFromConfig();
@@ -788,14 +802,14 @@ app.registerExtension({
         populateOptions();
 
         const refreshHistoryList = async () => {
-            histList.innerHTML = "<div style='color:#94a3b8;padding:8px;'>Loading history from disk...</div>";
+            histList.innerHTML = "<div style='color:#94a3b8;padding:8px;'>正在从磁盘读取历史…</div>";
             try {
                 const r = await api.fetchApi("/h3anim/history");
                 const d = await r.json();
                 const items = d.items || [];
                 histList.innerHTML = "";
                 if (!items.length) {
-                    histList.innerHTML = "<div style='color:#64748b;padding:12px;text-align:center;'>No cached generations found on disk.</div>";
+                    histList.innerHTML = "<div style='color:#64748b;padding:12px;text-align:center;'>磁盘上没有缓存的历史生成。</div>";
                     return;
                 }
                 items.forEach((it) => {
@@ -811,9 +825,9 @@ app.registerExtension({
                     const pLbl = el("div", "", it.prompt_preset || "Custom"); pLbl.style.cssText = "font-size:10px;color:#93c5fd;";
                     info.append(title, sub, pLbl);
 
-                    const btnLoad = el("button", "h3a-btn primary", "Load"); btnLoad.type = "button";
+                    const btnLoad = el("button", "h3a-btn primary", "载入"); btnLoad.type = "button";
                     btnLoad.onclick = async () => {
-                        statusTxt.textContent = `Reading ${it.asset_name}/${it.action_tag} from disk cache...`;
+                        statusTxt.textContent = `正在从磁盘缓存读取 ${it.asset_name}/${it.action_tag}…`;
                         const resp = await api.fetchApi("/h3anim/history_load", {
                             method: "POST", headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({ node_id: studio.nodeId, history_id: it.id, config: cfg }),
@@ -829,9 +843,9 @@ app.registerExtension({
                             }
                             cfg.sequence = [];
                             loadPreviewInfo(res, true);
-                            statusTxt.textContent = `✅ Loaded ${it.asset_name}/${it.action_tag} from disk!`;
+                            statusTxt.textContent = `✅ 已从磁盘载入 ${it.asset_name}/${it.action_tag}！`;
                         } else {
-                            statusTxt.textContent = `History load error: ${res.error}`;
+                            statusTxt.textContent = `历史载入失败：${res.error}`;
                         }
                     };
                     const btnDelH = el("button", "h3a-btn danger", "✕"); btnDelH.type = "button";
@@ -846,7 +860,7 @@ app.registerExtension({
                     histList.appendChild(card);
                 });
             } catch (e) {
-                histList.innerHTML = `<div style='color:#fca5a5;padding:8px;'>Error: ${e}</div>`;
+                histList.innerHTML = `<div style='color:#fca5a5;padding:8px;'>错误：${e}</div>`;
             }
         };
 
@@ -862,7 +876,7 @@ app.registerExtension({
         btnReloadJSON.onclick = async () => {
             await populateOptions(true);
             compilePromptFromUI();
-            statusTxt.textContent = "Reloaded presets.json.";
+            statusTxt.textContent = "已重新加载 presets.json。";
         };
 
         // --- Studio Player & Filmstrip ---
@@ -942,7 +956,7 @@ app.registerExtension({
                     ctx.stroke(); ctx.restore();
                 }
             }
-            hudLeft.textContent = `#${cur.idx} (${studio.cursor + 1}/${list.length}) @ ${cfg.fps}fps`;
+            hudLeft.textContent = `#${cur.idx}（${studio.cursor + 1}/${list.length}） @ ${cfg.fps} 帧/秒`;
             const off = cur.dx || cur.dy ? `(${cur.dx},${cur.dy}) ` : "";
             hudRight.textContent = `${off}${lastSeamText}`.trim();
             highlightStrips(cur.idx, cur.seqPos);
@@ -986,7 +1000,7 @@ app.registerExtension({
                 };
                 seqStrip.appendChild(card);
             });
-            seqSummary.textContent = `Active Sequence (${cfg.sequence.length}f) ${lastSeamText ? "• " + lastSeamText : ""}: [${cfg.sequence.map((s) => s.idx).join(", ")}]`;
+            seqSummary.textContent = `当前序列（${cfg.sequence.length} 帧）${lastSeamText ? "• " + lastSeamText : ""}：[${cfg.sequence.map((s) => s.idx).join(", ")}]`;
         };
 
         const renderRawStrip = () => {
@@ -1046,7 +1060,7 @@ app.registerExtension({
             }
             renderRawStrip();
             studio.cursor = 0; drawFrame();
-            statusTxt.textContent = `Loaded ${n} frames (${info.src_w}×${info.src_h}).`;
+            statusTxt.textContent = `已载入 ${n} 帧（${info.src_w}×${info.src_h}）。`;
             if (autoSwitchStudio) switchTab("studio");
         };
 
@@ -1091,7 +1105,7 @@ app.registerExtension({
             if (d.ok && Array.isArray(d.indices)) {
                 cfg.sequence = d.indices.map((i) => ({ idx: i, dx: 0, dy: 0 }));
                 studio.cursor = 0; refreshStrips(); drawFrame();
-            } else statusTxt.textContent = `Auto Loop error: ${d.error}`;
+            } else statusTxt.textContent = `自动循环失败：${d.error}`;
         };
 
         btnMvL.onclick = () => {
@@ -1126,27 +1140,27 @@ app.registerExtension({
 
         btnRematteNow.onclick = async () => {
             syncConfig();
-            statusTxt.textContent = "Re-matting cached frames...";
+            statusTxt.textContent = "正在对缓存帧重新抠像…";
             const r = await api.fetchApi("/h3anim/rematte", {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ node_id: studio.nodeId, config: cfg }),
             });
             const d = await r.json();
             if (d.ok) loadPreviewInfo(d, true);
-            else statusTxt.textContent = `Re-matte error: ${d.error}`;
+            else statusTxt.textContent = `重新抠像失败：${d.error}`;
         };
 
         const doExport = async (mirrored = false) => {
             syncConfig();
-            statusTxt.textContent = mirrored ? "Exporting mirrored copy..." : "Exporting...";
+            statusTxt.textContent = mirrored ? "正在导出镜像副本…" : "正在导出…";
             const r = await api.fetchApi("/h3anim/studio_export", {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ node_id: studio.nodeId, state: cfg, mirrored }),
             });
             const d = await r.json();
             statusTxt.textContent = d.ok
-                ? `✅ Saved ${d.run_prefix}_sheet.png + JSON (${d.saved_count} files)`
-                : `Export error: ${d.error}`;
+                ? `✅ 已保存 ${d.run_prefix}_sheet.png + JSON（共 ${d.saved_count} 个文件）`
+                : `导出失败：${d.error}`;
         };
         btnExportNow.onclick = () => doExport(false);
         btnFootExp.onclick = () => doExport(false);

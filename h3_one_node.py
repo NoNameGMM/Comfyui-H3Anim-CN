@@ -216,14 +216,14 @@ def load_history_into_node(node_id: str, history_id: str, cfg: dict) -> dict:
     items = _read_history_index()
     entry = next((it for it in items if it.get("id") == history_id), None)
     if not entry:
-        raise ValueError("History entry not found.")
+        raise ValueError("未找到该历史记录。")
     
     item_folder = os.path.join(hdir, history_id)
     raw_pt = os.path.join(item_folder, "raw.pt")
     matted_pt = os.path.join(item_folder, "matted.pt")
     
     if not os.path.isfile(raw_pt) or not os.path.isfile(matted_pt):
-        raise ValueError("Cached history files no longer exist on disk.")
+        raise ValueError("缓存的历史文件已不在磁盘上。")
 
     # Load from disk purely onto CPU — 0 MB VRAM used!
     try:
@@ -345,7 +345,7 @@ def _pick_match(items: list[str], keywords: list[str], fallback: str = "") -> st
 
 def _call_core(node_name: str, **kwargs):
     if node_name not in nodes.NODE_CLASS_MAPPINGS:
-        raise RuntimeError(f"[H3Anim] Required ComfyUI node '{node_name}' was not found.")
+        raise RuntimeError(f"[H3Anim] 未找到必需的 ComfyUI 节点“{node_name}”。")
     cls = nodes.NODE_CLASS_MAPPINGS[node_name]
     if hasattr(cls, "execute"):
         sig = inspect.signature(cls.execute)
@@ -456,7 +456,7 @@ def _run_matting_and_thumbs(nid: str, raw_images: torch.Tensor, cfg: dict, exter
 
 def rematte_from_cache(node_id: str, cfg: dict) -> dict:
     if node_id not in _LAST_RAW_FOR_NODE:
-        raise ValueError("No cached video for this node yet. Generate once first.")
+        raise ValueError("本节点还没有缓存的视频，请先生成一次。")
     raw_images = _LAST_RAW_FOR_NODE[node_id]
     matted_rgba, preview_files, src_w, src_h, scale = _run_matting_and_thumbs(node_id, raw_images, cfg or {})
     return {
@@ -477,7 +477,7 @@ def compute_best_loop_indices(
     end_frame: int = -1,
 ) -> list[int]:
     if node_id not in _STUDIO_RGBA_CACHE:
-        raise ValueError("Run the node once first so frames are cached.")
+        raise ValueError("请先运行一次节点，以便缓存帧数据。")
     frames = _STUDIO_RGBA_CACHE[node_id]
     total = frames.shape[0]
     s = max(0, min(total - 1, int(start_frame)))
@@ -599,7 +599,7 @@ def _update_combined_manifest(
 
 def export_from_cache(node_id: str, state: dict, mirrored: bool = False) -> dict:
     if node_id not in _STUDIO_RGBA_CACHE:
-        raise ValueError("No cached frames yet. Run the node once first.")
+        raise ValueError("还没有缓存帧，请先运行一次节点。")
     st = state or {}
     raw_rgba = _STUDIO_RGBA_CACHE[node_id]
     aligned_rgba, sheet_rgba, atlas = _build_from_state(raw_rgba, st, mirrored=mirrored)
@@ -781,7 +781,7 @@ class H3AnimOneNode:
 
         is_new_generation = gen_key not in _RAW_VIDEO_CACHE
         if not is_new_generation:
-            print("[H3Anim] Reusing cached H3 video frames.")
+            print("[H3Anim] 复用已缓存的 H3 视频帧。")
             raw_images = _RAW_VIDEO_CACHE[gen_key]
         else:
             model = _load_unet(unet_name)
