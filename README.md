@@ -28,9 +28,10 @@ H3Anim 是一个 ComfyUI 自定义节点，用 MiniMax H3 生成短角色动画�
 
 - 可正常运行的 ComfyUI，且带原生 MiniMax H3 支持：参考图生视频需要 `MiniMaxH3ReferenceToVideo`，图生视频还需要 `MiniMaxH3ImageToVideo`。
 - 已安装兼容的 MiniMax H3 模型文件：
-  - 扩散模型放在 `ComfyUI/models/diffusion_models/`
+  - 扩散模型放在 `ComfyUI/models/diffusion_models/`（或旧的 `models/unet/`）
   - 文本编码器放在 `ComfyUI/models/text_encoders/`
   - 视频 VAE 放在 `ComfyUI/models/vae/`
+- 可选：安装 `ComfyUI-GGUF` 后，`.gguf` 量化的扩散模型 / 文本编码器也能直接在下拉里选择。
 - 可选：LoRA 文件放在 `ComfyUI/models/loras/`。
 - 可选：AI 抠像模型（放在 `ComfyUI/models/background_removal/`）。只用颜色键控或外部遮罩时不需要。
 

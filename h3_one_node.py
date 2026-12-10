@@ -32,6 +32,15 @@ _LOOP_RULE_TEXT = (
 
 
 def _load_unet(unet_name: str):
+    # .gguf 需要用 ComfyUI-GGUF 提供的加载器，核心 UNETLoader 不认这种格式
+    if unet_name.lower().endswith(".gguf"):
+        if "UnetLoaderGGUF" not in nodes.NODE_CLASS_MAPPINGS:
+            raise RuntimeError(
+                "[H3Anim] 加载 .gguf 扩散模型需要安装 ComfyUI-GGUF 插件；"
+                "或改用 safetensors 量化版本。"
+            )
+        (gguf_model,) = _call_core("UnetLoaderGGUF", unet_name=unet_name)
+        return gguf_model
     (base_model,) = _call_core("UNETLoader", unet_name=unet_name, weight_dtype="default")
     return base_model.clone()
 
@@ -40,7 +49,10 @@ def _get_cached_clip(clip_name: str):
     cached = _MODEL_CACHE.get("clip")
     if cached and cached[0] == clip_name:
         return cached[1]
-    (clip,) = _call_core("CLIPLoader", clip_name=clip_name, type="minimax", device="default")
+    if clip_name.lower().endswith(".gguf") and "CLIPLoaderGGUF" in nodes.NODE_CLASS_MAPPINGS:
+        (clip,) = _call_core("CLIPLoaderGGUF", clip_name=clip_name, type="minimax")
+    else:
+        (clip,) = _call_core("CLIPLoader", clip_name=clip_name, type="minimax", device="default")
     _MODEL_CACHE["clip"] = (clip_name, clip)
     return clip
 
@@ -320,11 +332,23 @@ def _list_bg_removal_models() -> list[str]:
     return ["none (use bg_mode keyer)"] + sorted(models)
 
 
+def _merge_model_list(primary: str, extra: str) -> list[str]:
+    """合并标准目录与 ComfyUI-GGUF 的独立目录（unet_gguf / clip_gguf）。"""
+    names = list(folder_paths.get_filename_list(primary))
+    try:
+        for name in folder_paths.get_filename_list(extra):
+            if name not in names:
+                names.append(name)
+    except Exception:
+        pass
+    return names
+
+
 def get_all_options() -> dict:
     bundle = load_presets_bundle()
     return {
-        "unets": folder_paths.get_filename_list("diffusion_models"),
-        "clips": folder_paths.get_filename_list("text_encoders"),
+        "unets": _merge_model_list("diffusion_models", "unet_gguf"),
+        "clips": _merge_model_list("text_encoders", "clip_gguf"),
         "vaes": folder_paths.get_filename_list("vae"),
         "loras": ["none"] + folder_paths.get_filename_list("loras"),
         "bg_models": _list_bg_removal_models(),
